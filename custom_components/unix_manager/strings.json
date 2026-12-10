@@ -45,6 +45,26 @@
       }
     }
   },
+  "issues": {
+    "reboot_required": {
+      "title": "{host} needs a reboot",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Reboot {host}?",
+            "description": "{host} needs a reboot to finish applying updates.\n\nUpdates waiting on the reboot: {packages}\n\nWhy: {reasons}\n\nSubmit to reboot {host} now. Its entities are unavailable until it is back, and this repair clears once it no longer needs a reboot."
+          }
+        },
+        "error": {
+          "reboot_failed": "The reboot command failed; check the Home Assistant log and that the user has passwordless sudo.",
+          "busy": "An update or repository refresh is running on this host. Try again once it finishes."
+        },
+        "abort": {
+          "not_loaded": "This device's integration entry isn't loaded."
+        }
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "os_version": { "name": "OS version" },

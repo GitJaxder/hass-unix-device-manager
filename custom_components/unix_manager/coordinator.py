@@ -9,7 +9,7 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import HostKeyMismatch, UnixClient, UnixData, UnixError, fingerprint
@@ -104,7 +104,34 @@ class UnixCoordinator(DataUpdateCoordinator[UnixData]):
             raise UpdateFailed(str(err)) from err
         self._pin_host_key()
         self._sync_device_registry(data)
+        self._sync_reboot_issue(data)
         return data
+
+    @property
+    def reboot_issue_id(self) -> str:
+        return f"reboot_required_{self.config_entry.entry_id}"
+
+    def _sync_reboot_issue(self, data: UnixData) -> None:
+        """List a host that needs a reboot under Settings -> Repairs."""
+        reboot = data.reboot
+        if not reboot.required:
+            ir.async_delete_issue(self.hass, DOMAIN, self.reboot_issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            self.reboot_issue_id,
+            is_fixable=True,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="reboot_required",
+            translation_placeholders={
+                "host": self.config_entry.title,
+                "packages": ", ".join(reboot.packages) or "not listed by the host",
+                "reasons": "; ".join(reboot.reasons),
+            },
+            data={"entry_id": self.config_entry.entry_id},
+        )
 
     def _pin_host_key(self) -> None:
         """Store the key seen on first contact (entries created before pinning)."""
