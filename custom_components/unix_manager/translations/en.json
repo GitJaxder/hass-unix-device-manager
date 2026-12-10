@@ -63,7 +63,10 @@
       "last_boot": { "name": "Last boot" }
     },
     "binary_sensor": {
-      "reboot_required": { "name": "Reboot required" }
+      "reboot_required": {
+        "name": "Reboot Required",
+        "state": { "on": "True", "off": "False" }
+      }
     },
     "button": {
       "refresh_repositories": { "name": "Update repositories" },

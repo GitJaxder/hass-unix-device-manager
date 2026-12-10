@@ -5,7 +5,8 @@ from dataclasses import dataclass, field
 
 # Read-only checks, combined in Python. Each prints one tagged line:
 #   flag <file>            a distro "reboot required" marker exists
-#   pkg <name>             a package that asked for it (Debian/Ubuntu)
+#   pkg <name>             a package that asked for it (Debian/Ubuntu marker
+#                          file, or the list needs-restarting prints)
 #   needs_restarting <rc>  dnf/yum needs-restarting -r: 1 = reboot, 0 = none
 #   kernel <run> <newest>  running kernel vs newest installed of the same flavor
 #   kernel_missing <run>   the running kernel's modules were removed (Arch, Alpine)
@@ -17,10 +18,17 @@ for f in /run/reboot-required /var/run/reboot-required /run/reboot-needed; do
     break
   fi
 done
+nr=
 if command -v needs-restarting >/dev/null 2>&1; then
-  needs-restarting -r >/dev/null 2>&1; echo "needs_restarting $?"
+  nr="needs-restarting -r"
 elif command -v dnf >/dev/null 2>&1 && dnf needs-restarting --help >/dev/null 2>&1; then
-  dnf -C -q needs-restarting -r >/dev/null 2>&1; echo "needs_restarting $?"
+  nr="dnf -C -q needs-restarting -r"
+fi
+if [ -n "$nr" ]; then
+  # Lists the updated packages as "  * name" lines when a reboot is needed.
+  out=$($nr 2>/dev/null); rc=$?
+  [ "$rc" = 1 ] && printf '%s\n' "$out" | sed -n 's/^[[:space:]]*\*[[:space:]]*/pkg /p'
+  echo "needs_restarting $rc"
 fi
 run=$(uname -r)
 flavor=$(printf '%s' "$run" | sed 's/^[0-9.-]*//')
@@ -63,6 +71,7 @@ class RebootStatus:
 
 def parse_reboot(out: str) -> RebootStatus:
     status = RebootStatus()
+    kernel_update: str | None = None
 
     def vote(required: bool, reason: str | None = None) -> None:
         status.required = bool(status.required) or required
@@ -93,7 +102,11 @@ def parse_reboot(out: str) -> RebootStatus:
             status.running_kernel, status.newest_kernel = run, newest
             if newest != run:
                 vote(True, f"kernel {newest} is installed but {run} is running")
+                kernel_update = f"kernel {newest}"
             else:
                 vote(False)
+    # Only the kernel check fired: name the kernel as the update to reboot for.
+    if kernel_update and not status.packages:
+        status.packages.append(kernel_update)
     status.packages = status.packages[:MAX_LISTED]
     return status
