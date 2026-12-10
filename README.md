@@ -33,15 +33,9 @@ Requires a current Home Assistant release (the code uses Python 3.12+ syntax). B
 
 ## Preparing a remote device
 
-Use a dedicated user with key authentication.
+Step 1 is done once, on the Home Assistant host. Steps 2 to 5 are done on each device you add, logged in as your usual admin account (one that can use `sudo`). Commands that need root are prefixed with `sudo`, so you'll be asked for your password; don't run them as root (`sudo su`), or files end up in root's home instead of `hass-mgr`'s.
 
-**1. Create the user** (Debian/Ubuntu example; use your distro's equivalent):
-
-```bash
-adduser --disabled-password --gecos "" hass-mgr
-```
-
-**2. Generate a key on the Home Assistant host** (no passphrase; passphrase-protected keys are not supported yet):
+**1. Generate a key on the Home Assistant host** (once; every device uses the same key). No passphrase; passphrase-protected keys are not supported yet:
 
 ```bash
 mkdir -p /config/ssh && chmod 700 /config/ssh
@@ -50,21 +44,38 @@ chmod 600 /config/ssh/hass_mgr
 cat /config/ssh/hass_mgr.pub
 ```
 
-**3. Install the public key on the remote device** as `hass-mgr`:
+Copy the single line that `cat` prints; you'll paste it in step 4.
+
+**2. Create the user on the device** (Debian/Ubuntu example; use your distro's equivalent):
+
+```bash
+sudo adduser --disabled-password --gecos "" hass-mgr
+```
+
+**3. Give the user passwordless sudo** (only needed for the two buttons; listing updates does not need root):
+
+```bash
+echo 'hass-mgr ALL=(root) NOPASSWD: ALL' | sudo tee /etc/sudoers.d/hass-mgr
+sudo chmod 440 /etc/sudoers.d/hass-mgr
+sudo visudo -c
+```
+
+**4. Log in as `hass-mgr` and install the public key.** The account has no password, so switch to it with `sudo`:
+
+```bash
+sudo -iu hass-mgr
+```
+
+Check that `whoami` prints `hass-mgr`, then run these as `hass-mgr`, pasting the line from step 1 in place of the example key:
 
 ```bash
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
-# append the single-line public key to ~/.ssh/authorized_keys
+echo 'ssh-ed25519 AAAA... ha-unix-manager' >> ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
+exit
 ```
 
-**4. Give the user passwordless sudo** (only needed for the two buttons; listing updates does not need root):
-
-```bash
-echo 'hass-mgr ALL=(root) NOPASSWD: ALL' > /etc/sudoers.d/hass-mgr
-chmod 440 /etc/sudoers.d/hass-mgr
-visudo -c
-```
+The key must end up in `/home/hass-mgr/.ssh/authorized_keys`. If it lands in `/root/.ssh` or your admin account's home, Home Assistant gets `Permission denied (publickey)`.
 
 **5. Test from the Home Assistant host:**
 
@@ -78,7 +89,7 @@ The next step shows the host's SSH key fingerprint. Compare it with the output o
 
 ### Optional: restrict the key
 
-Prefix the key's line in `authorized_keys` so it only works from your Home Assistant machine:
+Prefix the key's line in `/home/hass-mgr/.ssh/authorized_keys` so it only works from your Home Assistant machine:
 
 ```
 from="192.168.1.0/24",no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... ha-unix-manager
@@ -92,7 +103,7 @@ Use an IP or CIDR range, not a hostname. If logins start failing, check `journal
 - Refresh and upgrade commands run under `nohup`, so a dropped SSH connection cannot kill a package manager mid-transaction. Only one operation runs per host at a time.
 - **Host keys are pinned.** The key confirmed at setup is the only one accepted. If it changes (for example after reinstalling the OS), the integration stops connecting and Home Assistant asks you to re-authenticate, showing the new fingerprint to accept. Entries created before v0.3.0 pin the key they see on their first connection after the upgrade and log its fingerprint.
 - `NOPASSWD: ALL` is powerful, and the apt upgrade runs through `env`, so a narrower sudoers rule is not much safer in practice. Protect the account and key accordingly.
-- No passphrase-protected keys and no reauthentication flow yet.
+- Passphrase-protected keys are not supported.
 - macOS and the BSDs are not supported. Hardware sensors read `/proc` and `/sys`, so they are Linux-only as well.
 - Each hardware poll opens a new SSH connection, which shows up in the host's auth log once per interval.
 
