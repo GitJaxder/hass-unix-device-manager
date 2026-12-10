@@ -11,7 +11,7 @@ from .client import UnixClient, load_key
 from .const import CONF_HOST_KEY, CONF_KEY_FILE
 from .coordinator import UnixConfigEntry, UnixCoordinator, UnixStatsCoordinator
 
-PLATFORMS = [Platform.SENSOR, Platform.BUTTON, Platform.UPDATE]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.UPDATE]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: UnixConfigEntry) -> bool:
@@ -35,6 +35,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnixConfigEntry) -> bool
     coordinator.stats = UnixStatsCoordinator(hass, entry, client)
     await coordinator.stats.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    # Re-check pending updates and the reboot flag as soon as the stats poll
+    # sees a new boot time, instead of waiting for the next hourly check.
+    coordinator.async_check_boot_time()  # remember the current boot time
+    entry.async_on_unload(
+        coordinator.stats.async_add_listener(coordinator.async_check_boot_time)
+    )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))

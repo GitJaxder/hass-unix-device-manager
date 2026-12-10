@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import shlex
 
 import asyncssh
@@ -17,6 +17,7 @@ from .discovery import (
     parse_facts,
     pick_interface,
 )
+from .reboot import REBOOT_CMD, REBOOT_NOW_CMD, RebootStatus, parse_reboot
 from .stats import CPU_CMD, STATS_CMD, UnixStats, parse_stats
 
 CONNECT_TIMEOUT = 15
@@ -166,6 +167,7 @@ class UnixData:
     model: str | None = None
     mac_address: str | None = None
     ip_address: str | None = None
+    reboot: RebootStatus = field(default_factory=RebootStatus)
 
 
 def load_key(path: str) -> asyncssh.SSHKey:
@@ -319,9 +321,14 @@ class UnixClient:
             pm = await self._package_manager(conn)
             identity = await self._identity(conn)
             out = await self._run(conn, self._render(pm.list_cmd), ok=pm.list_ok)
+            try:  # best-effort: a failed check leaves the sensor unknown
+                reboot = parse_reboot(await self._run(conn, REBOOT_CMD))
+            except CommandFailed:
+                reboot = RebootStatus()
             return UnixData(
                 package_manager=pm.name,
                 updates=sorted(set(pm.parse(out))),
+                reboot=reboot,
                 **identity,
             )
 
@@ -339,6 +346,22 @@ class UnixClient:
             await self._run(
                 conn, _detached(self._render(pm.upgrade_cmd)), timeout=UPGRADE_TIMEOUT
             )
+
+    async def async_reboot(self) -> None:
+        """Reboot the host. Returns once the reboot is scheduled.
+
+        The reboot starts a second after the command returns, so the session
+        normally closes cleanly. If the connection drops anyway once it is
+        open, the host is going down, so that counts as success.
+        """
+        connected = False
+        try:
+            async with self._lock, self._connect() as conn:
+                connected = True
+                await self._run(conn, self._render(REBOOT_NOW_CMD))
+        except CannotConnect:
+            if not connected:
+                raise
 
     async def async_stats(self) -> UnixStats:
         """Read CPU, memory, disk and temperature figures.

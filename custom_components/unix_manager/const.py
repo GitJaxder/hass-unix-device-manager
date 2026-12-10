@@ -13,4 +13,12 @@ MAX_LISTED_PACKAGES = 50  # keep state attributes small
 # Long-running operations, also the button keys.
 OP_REFRESH = "refresh_repositories"
 OP_UPGRADE = "upgrade_os"
-OP_NAMES = {OP_REFRESH: "Update repositories", OP_UPGRADE: "Update OS"}
+OP_REBOOT = "reboot"
+OP_NAMES = {
+    OP_REFRESH: "Update repositories",
+    OP_UPGRADE: "Update OS",
+    OP_REBOOT: "Reboot",
+}
+# A boot time that moves by more than this means the host rebooted
+# (/proc/stat's btime can drift by a second between reads).
+BOOT_TIME_TOLERANCE = 60
