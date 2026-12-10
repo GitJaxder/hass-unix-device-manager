@@ -24,6 +24,8 @@ async def async_setup_entry(
 
 
 class UnixRebootRequired(UnixEntity, BinarySensorEntity):
+    """Shown as True/False (see strings.json) rather than On/Off."""
+
     _attr_translation_key = "reboot_required"
 
     def __init__(self, coordinator: UnixCoordinator) -> None:
@@ -41,8 +43,9 @@ class UnixRebootRequired(UnixEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         reboot = self.coordinator.data.reboot
         return {
-            "reasons": reboot.reasons,
+            # The updates the reboot is for, shown first in the more-info dialog.
             "packages": reboot.packages,
+            "reasons": reboot.reasons,
             "running_kernel": reboot.running_kernel,
             "newest_kernel": reboot.newest_kernel,
         }
