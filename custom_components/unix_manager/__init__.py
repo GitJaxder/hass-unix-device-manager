@@ -6,9 +6,10 @@ import asyncssh
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import issue_registry as ir
 
 from .client import UnixClient, load_key
-from .const import CONF_HOST_KEY, CONF_KEY_FILE
+from .const import CONF_HOST_KEY, CONF_KEY_FILE, DOMAIN
 from .coordinator import UnixConfigEntry, UnixCoordinator, UnixStatsCoordinator
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON, Platform.UPDATE]
@@ -49,6 +50,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnixConfigEntry) -> bool
 
 async def _async_reload(hass: HomeAssistant, entry: UnixConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: UnixConfigEntry) -> None:
+    ir.async_delete_issue(hass, DOMAIN, f"reboot_required_{entry.entry_id}")
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: UnixConfigEntry) -> bool:
