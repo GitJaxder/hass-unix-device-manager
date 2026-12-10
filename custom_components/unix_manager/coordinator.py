@@ -7,13 +7,14 @@ from datetime import timedelta
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .client import HostKeyMismatch, UnixClient, UnixData, UnixError, fingerprint
 from .const import (
+    BOOT_TIME_TOLERANCE,
     CONF_HOST_KEY,
     CONF_INTERVAL,
     CONF_STATS_INTERVAL,
@@ -50,18 +51,34 @@ class UnixCoordinator(DataUpdateCoordinator[UnixData]):
         self.client = client
         # Key of the button/update action running on the host, if any.
         self.operation: str | None = None
+        self._boot_time: int | None = None  # last seen by the stats poll
 
     @property
     def upgrading(self) -> bool:
         return self.operation == OP_UPGRADE
 
+    @callback
+    def async_check_boot_time(self) -> None:
+        """Refresh when the stats poll shows the host has rebooted."""
+        boot = self.stats.data.boot_time if self.stats.data else None
+        if boot is None:
+            return
+        previous, self._boot_time = self._boot_time, boot
+        if previous is not None and abs(boot - previous) > BOOT_TIME_TOLERANCE:
+            _LOGGER.debug("%s rebooted, re-checking updates", self.config_entry.title)
+            self.config_entry.async_create_task(self.hass, self.async_request_refresh())
+
     @asynccontextmanager
-    async def async_operation(self, key: str) -> AsyncIterator[None]:
+    async def async_operation(
+        self, key: str, *, refresh: bool = True
+    ) -> AsyncIterator[None]:
         """Mark a refresh or upgrade as running, rejecting overlapping ones.
 
         Entities are told when it starts and ends so the UI can show it. The
         data is re-polled before it ends, so an update entity doesn't flash
         "update available" between the upgrade finishing and the next poll.
+        A reboot skips that (refresh=False): the host is going down, and the
+        boot-time check refreshes once it is back.
         """
         if self.operation is not None:
             raise HomeAssistantError(
@@ -72,7 +89,8 @@ class UnixCoordinator(DataUpdateCoordinator[UnixData]):
         self.async_update_listeners()
         try:
             yield
-            await self.async_refresh()
+            if refresh:
+                await self.async_refresh()
         finally:
             self.operation = None
             self.async_update_listeners()

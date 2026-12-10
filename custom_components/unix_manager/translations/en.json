@@ -62,9 +62,13 @@
       "load_15m": { "name": "Load (15 min)" },
       "last_boot": { "name": "Last boot" }
     },
+    "binary_sensor": {
+      "reboot_required": { "name": "Reboot required" }
+    },
     "button": {
       "refresh_repositories": { "name": "Update repositories" },
-      "upgrade_os": { "name": "Update OS" }
+      "upgrade_os": { "name": "Update OS" },
+      "reboot": { "name": "Reboot" }
     },
     "update": {
       "os_updates": { "name": "OS updates" }

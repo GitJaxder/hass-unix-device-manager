@@ -1,4 +1,4 @@
-"""Buttons: refresh repositories, upgrade OS."""
+"""Buttons: refresh repositories, upgrade OS, reboot."""
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
@@ -9,12 +9,13 @@ from homeassistant.components.button import (
     ButtonEntity,
     ButtonEntityDescription,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import UnixClient, UnixError
-from .const import OP_NAMES, OP_REFRESH, OP_UPGRADE
+from .const import OP_NAMES, OP_REBOOT, OP_REFRESH, OP_UPGRADE
 from .coordinator import UnixConfigEntry, UnixCoordinator
 from .entity import UnixEntity
 
@@ -22,6 +23,7 @@ from .entity import UnixEntity
 @dataclass(frozen=True, kw_only=True)
 class UnixButtonDescription(ButtonEntityDescription):
     press_fn: Callable[[UnixClient], Awaitable[None]]
+    refresh_after: bool = True  # re-poll the host once the press finishes
 
 
 BUTTONS = (
@@ -36,6 +38,17 @@ BUTTONS = (
         translation_key=OP_UPGRADE,
         device_class=ButtonDeviceClass.UPDATE,
         press_fn=lambda c: c.async_upgrade(),
+    ),
+    # Disabled by default: a reboot interrupts whatever the host is doing,
+    # so it has to be switched on deliberately per device.
+    UnixButtonDescription(
+        key=OP_REBOOT,
+        translation_key=OP_REBOOT,
+        device_class=ButtonDeviceClass.RESTART,
+        entity_category=EntityCategory.CONFIG,
+        entity_registry_enabled_default=False,
+        press_fn=lambda c: c.async_reboot(),
+        refresh_after=False,
     ),
 )
 
@@ -57,7 +70,8 @@ class UnixButton(UnixEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         key = self.entity_description.key
-        async with self.coordinator.async_operation(key):
+        refresh = self.entity_description.refresh_after
+        async with self.coordinator.async_operation(key, refresh=refresh):
             try:
                 await self.entity_description.press_fn(self.coordinator.client)
             except UnixError as err:
